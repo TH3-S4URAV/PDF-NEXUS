@@ -53,17 +53,34 @@ export const api = {
     page_count: number;
     metadata: DocumentMetadata;
   }> {
-    const formData = new FormData();
-    formData.append('file', file);
-    const res = await fetch(`${API_BASE}/documents/upload`, {
-      method: 'POST',
-      body: formData,
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Upload failed' }));
-      throw new Error(err.detail || 'Upload failed');
+    let lastError: Error | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await fetch(`${API_BASE}/documents/upload`, {
+          method: 'POST',
+          body: formData,
+        });
+        if (res.status === 502 || res.status === 503 || res.status === 504) {
+          await new Promise((r) => setTimeout(r, 4000));
+          continue;
+        }
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ detail: 'Upload failed' }));
+          throw new Error(err.detail || 'Upload failed');
+        }
+        return res.json();
+      } catch (err: any) {
+        lastError = err instanceof Error ? err : new Error('Upload failed');
+        if (attempt < 2 && lastError.message === 'Failed to fetch') {
+          await new Promise((r) => setTimeout(r, 4000));
+          continue;
+        }
+        throw lastError;
+      }
     }
-    return res.json();
+    throw lastError || new Error('Upload failed');
   },
 
   async getDocument(docId: string): Promise<{
