@@ -53,6 +53,15 @@ tests/tmp/
 secrets.json
 *.pem
 *.key
+*.keystore
+*.jks
+
+# Local Android Build Artifacts
+release/
+frontend/android/local.properties
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
 
 # Editor & OS files
 .DS_Store
