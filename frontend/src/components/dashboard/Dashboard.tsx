@@ -5,9 +5,6 @@ import {
   Sparkles,
   Layers,
   Shield,
-  ArrowRight,
-  Clock,
-  Trash2,
   Zap,
   Moon,
   Sun,
@@ -15,7 +12,6 @@ import {
   FileOutput,
   FileSpreadsheet,
   Lock,
-  Search,
   CheckCircle2,
   HelpCircle,
   X,
@@ -37,8 +33,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [recentDocs, setRecentDocs] = useState<any[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [engineStatus, setEngineStatus] = useState<'waking' | 'ready'>('waking');
@@ -55,9 +49,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
       if (!active) return;
       if (ok) {
         setEngineStatus('ready');
-        api.listDocuments().then((docs) => {
-          if (active) setRecentDocs(docs);
-        }).catch(() => {});
       } else {
         setEngineStatus('waking');
         timer = setTimeout(wakeBackend, 4000);
@@ -91,16 +82,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
     }
   };
 
-  const handleDeleteDoc = async (e: React.MouseEvent, docId: string) => {
-    e.stopPropagation();
-    try {
-      await api.deleteDocument(docId);
-      setRecentDocs((prev) => prev.filter((d) => d.id !== docId));
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
@@ -108,10 +89,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
       handleFileUpload(e.dataTransfer.files[0]);
     }
   };
-
-  const filteredDocs = recentDocs.filter((doc) =>
-    doc.filename?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
 
   return (
     <div className="min-h-screen overflow-y-auto bg-gradient-to-b from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 transition-colors">
@@ -206,7 +183,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <section className="text-center max-w-3xl mx-auto space-y-4">
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-nexus-50 dark:bg-nexus-950/80 border border-nexus-200 dark:border-nexus-800 text-nexus-600 dark:text-nexus-400 text-xs font-semibold">
             <Zap className="w-3.5 h-3.5 text-nexus-500" />
-            <span>Precision Vector PDF Editing & Typography Matching</span>
+            <span>Zero-Save Ephemeral Privacy • Vector PDF Editing</span>
           </div>
           <h1 className="text-4xl sm:text-5xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             The Professional Online <br />
@@ -215,7 +192,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </span>
           </h1>
           <p className="text-slate-600 dark:text-slate-400 text-base sm:text-lg">
-            Directly edit existing PDF text, fonts, images, and pages online with true vector redaction, English &amp; Hindi OCR, and Word/Excel/PowerPoint conversions — free, fast, and no installation required.
+            Upload, edit existing PDF text, download, and leave with zero trace. Every document is isolated with a private session key and automatically wiped when you close your tab.
           </p>
         </section>
 
@@ -262,7 +239,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </div>
               <div className="flex flex-wrap justify-center gap-4 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <span className="flex items-center">
-                  <Shield className="w-3.5 h-3.5 text-emerald-500 mr-1" /> Private &amp; Secure Processing
+                  <Shield className="w-3.5 h-3.5 text-emerald-500 mr-1" /> Private &amp; Auto-Wiped on Exit
                 </span>
                 <span className="flex items-center">
                   <Sparkles className="w-3.5 h-3.5 text-nexus-500 mr-1" /> Direct Text Mode &amp; True Redaction
@@ -303,64 +280,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
         </section>
-
-        {/* Recent Documents Section */}
-        {recentDocs.length > 0 && (
-          <section className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white flex items-center">
-                <Clock className="w-5 h-5 text-nexus-500 mr-2" />
-                Recent Documents ({filteredDocs.length})
-              </h2>
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search recent PDFs..."
-                  className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-nexus-500"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredDocs.map((doc) => (
-                <div
-                  key={doc.id}
-                  onClick={() => onOpenDocument(doc.id)}
-                  className="cursor-pointer group p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-nexus-500 hover:shadow-md transition-all flex items-center space-x-4"
-                >
-                  <div className="w-12 h-16 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 group-hover:text-nexus-500 transition-colors flex-shrink-0">
-                    <FileText className="w-6 h-6" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate group-hover:text-nexus-500 transition-colors">
-                      {doc.filename}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      {doc.page_count} page{doc.page_count > 1 ? 's' : ''} •{' '}
-                      {(doc.file_size / 1024).toFixed(1)} KB
-                    </p>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500 block mt-0.5">
-                      {new Date(doc.created_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                  <div className="flex items-center space-x-1">
-                    <button
-                      onClick={(e) => handleDeleteDoc(e, doc.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition"
-                      title="Delete Document"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                    <ArrowRight className="w-5 h-5 text-slate-300 dark:text-slate-600 group-hover:text-nexus-500 group-hover:translate-x-1 transition-all" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
 
         {/* Feature Tools Grid */}
         <section id="toolkit" className="space-y-6">
@@ -417,10 +336,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <article className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
             <Shield className="w-6 h-6 text-emerald-500" />
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Complete PDF Suite &amp; AES-256 Security
+              Zero-Save Ephemeral Privacy
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Convert PDFs to Word, Excel, PowerPoint, and PNGs. Reorder, rotate, duplicate, or delete pages, draw signatures, add watermarks, compress files, and encrypt PDFs with AES-256 passwords.
+              Every uploaded file is protected by a private 256-bit session token, never displayed to any other visitor, and permanently deleted from disk when you exit or close the tab.
             </p>
           </article>
         </section>
@@ -446,8 +365,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 a: 'Yes, the built-in OCR engine detects scanned pages and recognizes both English and Hindi (Devanagari) text to produce searchable PDFs.',
               },
               {
-                q: 'Are my uploaded PDF documents kept private?',
-                a: 'Your documents are processed directly by the PDF NEXUS engine without uploading them to unrelated third-party services, and you can delete your documents anytime.',
+                q: 'Are my uploaded PDF documents visible to other users or saved?',
+                a: 'Never. Each uploaded document gets an exclusive 256-bit access token held only in your active tab memory. Nothing is listed publicly, and files are permanently deleted when you leave.',
               },
             ].map((item, idx) => (
               <div
@@ -467,7 +386,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center space-x-2">
             <span className="font-bold text-slate-800 dark:text-slate-200">PDF NEXUS</span>
-            <span>• Online PDF Editor &amp; Document Management Platform</span>
+            <span>• Private Online PDF Editor &amp; Document Suite</span>
           </div>
           <div className="flex items-center space-x-4">
             {!isNativeApp && (
@@ -499,7 +418,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center">
                 <Shield className="w-4 h-4 text-emerald-500 mr-2" />
-                PDF NEXUS Privacy &amp; Security Policy
+                PDF NEXUS Privacy &amp; Zero-Save Policy
               </h3>
               <button
                 onClick={() => setIsPrivacyOpen(false)}
@@ -510,13 +429,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
             <div className="text-xs text-slate-600 dark:text-slate-400 space-y-2.5 leading-relaxed">
               <p>
-                <strong>Local &amp; Direct Processing:</strong> PDF NEXUS processes uploaded files directly on its dedicated PDF engine without sharing them with external third-party PDF services.
+                <strong>Strict Session Isolation:</strong> Every uploaded document is protected by a unique 256-bit secret token kept strictly in your active browser tab memory. No other visitor can view, list, edit, or download your files.
+              </p>
+              <p>
+                <strong>Automatic Wipe on Exit:</strong> When you return to the dashboard or close the browser tab, your uploaded PDF, version history, and exported files are permanently purged from the server. Any inactive guest session is also auto-purged within 30 minutes.
               </p>
               <p>
                 <strong>True Redaction:</strong> When redacting text in Overlay Redact Mode, underlying vector text is physically excised from the PDF stream rather than merely covered visually.
-              </p>
-              <p>
-                <strong>File Validation &amp; Deletion:</strong> Uploaded files are verified via magic-byte headers (`%PDF-`) and stored with sanitized UUID filenames. You can delete any document from Recent Documents at any time.
               </p>
               <p>
                 <strong>Optional AI Features:</strong> Document text is only sent to an AI provider if you explicitly click an AI action (Summarize, Ask PDF, Translate) and an AI API key is configured.

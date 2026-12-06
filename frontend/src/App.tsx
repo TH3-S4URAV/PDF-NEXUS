@@ -90,7 +90,7 @@ export const App: React.FC = () => {
     setDocVersion((v) => v + 1);
   };
 
-  // Open Document from Dashboard
+  // Open Document from Upload
   const handleOpenDocument = async (docId: string) => {
     try {
       const res = await api.getDocument(docId);
@@ -116,6 +116,33 @@ export const App: React.FC = () => {
       showToast(`Failed to open document: ${err.message}`);
     }
   };
+
+  // Close editor and immediately wipe document from server
+  const handleCloseEditor = useCallback(() => {
+    if (documentId) {
+      api.purgeDocument(documentId);
+    }
+    setDocumentId(null);
+    setDocMetadata(null);
+    setSelectedText(null);
+    setIsFindReplaceOpen(false);
+    setView('dashboard');
+    showToast('Session closed & file wiped from server.');
+  }, [documentId]);
+
+  // Automatically purge document if user closes or refreshes tab
+  useEffect(() => {
+    if (!documentId) return;
+    const handleUnload = () => {
+      api.purgeDocumentBeacon(documentId);
+    };
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+    return () => {
+      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleUnload);
+    };
+  }, [documentId]);
 
   // Text Editing Apply
   const handleApplyTextEdit = async () => {
@@ -499,7 +526,7 @@ export const App: React.FC = () => {
             setEditorMode={setEditorMode}
             zoom={zoom}
             setZoom={setZoom}
-            onBackToDashboard={() => setView('dashboard')}
+            onBackToDashboard={handleCloseEditor}
             onExport={handleExport}
             isExporting={isExporting}
             onUndo={handleUndo}

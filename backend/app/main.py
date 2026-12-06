@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
-from app.core.database import init_db
+from app.core.database import init_db, cleanup_expired_documents
 from app.api.auth import router as auth_router
 from app.api.documents import router as documents_router
 from app.api.pdf_edit import router as pdf_edit_router
@@ -17,8 +17,9 @@ from app.api.pdf_utils import router as pdf_utils_router
 from app.api.ocr import router as ocr_router
 from app.api.ai import router as ai_router
 
-# Initialize DB on startup
+# Initialize DB and sweep any stale temporary files on startup
 init_db()
+cleanup_expired_documents(max_age_minutes=30)
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

@@ -145,6 +145,7 @@ class FindReplaceRequest(BaseModel):
 # --- PDF Utilities Schemas ---
 class MergeRequest(BaseModel):
     document_ids: List[str]
+    tokens: Optional[List[str]] = None
 
 class SplitRequest(BaseModel):
     document_id: str

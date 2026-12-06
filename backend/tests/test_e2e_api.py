@@ -1,8 +1,9 @@
 """
-PDF NEXUS - Live HTTP End-to-End API Integration Test Suite
-Starts a real Uvicorn FastAPI server and exercises the full user lifecycle:
-auth, upload, validation, Mode A/B text editing, find & replace, undo/redo,
-images, annotations, signatures, page operations, utilities, and PDF export verification.
+PDF NEXUS - Live HTTP End-to-End API Integration & Privacy Isolation Test Suite
+Starts a real Uvicorn FastAPI server and exercises:
+health, auth, upload, per-document 256-bit token isolation (403 on unauthorized access),
+empty guest listing, Mode A/B text editing, find & replace, undo/redo,
+images, annotations, signatures, page operations, utilities, PDF export, and physical purge.
 """
 
 import io
@@ -52,7 +53,6 @@ def run_e2e_suite():
     )
 
     try:
-        # Wait for server startup
         for _ in range(30):
             try:
                 r = requests.get(f"{BASE_URL}/api/health", timeout=1)
@@ -63,11 +63,11 @@ def run_e2e_suite():
         else:
             raise RuntimeError("Uvicorn test server failed to start in time.")
 
-        print("[1/12] Healthcheck OK")
+        print("[1/13] Healthcheck OK")
         r = requests.get(f"{BASE_URL}/api/health")
         assert r.status_code == 200 and r.json()["status"] == "healthy"
 
-        print("[2/12] Invalid PDF & Path Traversal Rejection")
+        print("[2/13] Invalid PDF & Path Traversal Rejection")
         bad = requests.post(
             f"{BASE_URL}/api/documents/upload",
             files={"file": ("not_a_pdf.pdf", io.BytesIO(b"plain text"), "application/pdf")},
@@ -76,14 +76,20 @@ def run_e2e_suite():
         trav = requests.get(f"{BASE_URL}/api/pdf/utils/download/..%2F..%2Frun.py")
         assert trav.status_code in (400, 404)
 
-        print("[3/12] Auth Registration & Login")
+        print("[3/13] Auth Registration & Login")
         email = f"qa_{int(time.time())}@pdfnexus.test"
-        reg = requests.post(f"{BASE_URL}/api/auth/register", json={"email": email, "password": "Password123!", "full_name": "QA User"})
+        reg = requests.post(
+            f"{BASE_URL}/api/auth/register",
+            json={"email": email, "password": "Password123!", "full_name": "QA User"},
+        )
         assert reg.status_code == 200 and "access_token" in reg.json()
-        login = requests.post(f"{BASE_URL}/api/auth/login", json={"email": email, "password": "Password123!"})
+        login = requests.post(
+            f"{BASE_URL}/api/auth/login",
+            json={"email": email, "password": "Password123!"},
+        )
         assert login.status_code == 200 and "access_token" in login.json()
 
-        print("[4/12] Upload PDF & Deep Inspection")
+        print("[4/13] Upload PDF & Verify Per-Document Token Isolation")
         pdf_bytes = create_synthetic_pdf()
         up = requests.post(
             f"{BASE_URL}/api/documents/upload",
@@ -92,12 +98,29 @@ def run_e2e_suite():
         assert up.status_code == 200
         up_data = up.json()
         doc_id = up_data["document_id"]
-        assert up_data["page_count"] == 2
+        doc_token = up_data["access_token"]
+        assert doc_token and len(doc_token) >= 32
+        headers = {"X-Doc-Token": doc_token}
+
+        # Guest document listing must NEVER expose uploaded documents
+        guest_list = requests.get(f"{BASE_URL}/api/documents")
+        assert guest_list.status_code == 200 and guest_list.json() == []
+
+        # Unauthorized access without token or wrong token MUST return 403
+        assert requests.get(f"{BASE_URL}/api/documents/{doc_id}").status_code == 403
+        assert requests.get(f"{BASE_URL}/api/documents/{doc_id}/file").status_code == 403
+        assert requests.get(f"{BASE_URL}/api/documents/{doc_id}", headers={"X-Doc-Token": "wrong"}).status_code == 403
+        assert requests.get(f"{BASE_URL}/api/pdf/export/{doc_id}").status_code == 403
+
+        # Authorized access succeeds
+        auth_get = requests.get(f"{BASE_URL}/api/documents/{doc_id}", headers=headers)
+        assert auth_get.status_code == 200
         assert len(up_data["metadata"]["pages"][0]["blocks"]) >= 4
 
-        print("[5/12] Mode A Direct Text Edit")
+        print("[5/13] Mode A Direct Text Edit")
         e_a = requests.post(
             f"{BASE_URL}/api/pdf/edit-text",
+            headers=headers,
             json={
                 "document_id": doc_id,
                 "page_number": 1,
@@ -115,9 +138,10 @@ def run_e2e_suite():
         )
         assert e_a.status_code == 200 and e_a.json()["can_undo"] is True
 
-        print("[6/12] Mode B True Redaction & Overlay Edit")
+        print("[6/13] Mode B True Redaction & Overlay Edit")
         e_b = requests.post(
             f"{BASE_URL}/api/pdf/edit-text",
+            headers=headers,
             json={
                 "document_id": doc_id,
                 "page_number": 1,
@@ -137,9 +161,10 @@ def run_e2e_suite():
         )
         assert e_b.status_code == 200 and e_b.json()["redaction_applied"] is True
 
-        print("[7/12] Find & Replace Across Pages")
+        print("[7/13] Find & Replace Across Pages")
         fr = requests.post(
             f"{BASE_URL}/api/pdf/find-replace",
+            headers=headers,
             json={
                 "document_id": doc_id,
                 "find_text": "ReplaceTarget",
@@ -149,16 +174,17 @@ def run_e2e_suite():
         )
         assert fr.status_code == 200 and fr.json()["replacements_count"] == 2
 
-        print("[8/12] Undo & Redo Versioning")
-        undo_r = requests.post(f"{BASE_URL}/api/pdf/undo/{doc_id}")
+        print("[8/13] Undo & Redo Versioning")
+        undo_r = requests.post(f"{BASE_URL}/api/pdf/undo/{doc_id}", headers=headers)
         assert undo_r.status_code == 200 and undo_r.json()["can_redo"] is True
-        redo_r = requests.post(f"{BASE_URL}/api/pdf/redo/{doc_id}")
+        redo_r = requests.post(f"{BASE_URL}/api/pdf/redo/{doc_id}", headers=headers)
         assert redo_r.status_code == 200
 
-        print("[9/12] Insert Image, Annotation & Signature")
+        print("[9/13] Insert Image, Annotation & Signature")
         png_url = make_png_data_url()
         img_r = requests.post(
             f"{BASE_URL}/api/pdf/images",
+            headers=headers,
             json={
                 "document_id": doc_id,
                 "page_number": 1,
@@ -171,6 +197,7 @@ def run_e2e_suite():
 
         ann_r = requests.post(
             f"{BASE_URL}/api/pdf/annotations",
+            headers=headers,
             json={
                 "document_id": doc_id,
                 "page_number": 1,
@@ -184,6 +211,7 @@ def run_e2e_suite():
 
         sig_r = requests.post(
             f"{BASE_URL}/api/pdf/signatures",
+            headers=headers,
             json={
                 "document_id": doc_id,
                 "page_number": 1,
@@ -194,37 +222,43 @@ def run_e2e_suite():
         )
         assert sig_r.status_code == 200
 
-        print("[10/12] Page Operations (Rotate, Reorder, Insert Blank)")
+        print("[10/13] Page Operations (Rotate, Reorder)")
         rot_r = requests.post(
             f"{BASE_URL}/api/pdf/pages",
+            headers=headers,
             json={"document_id": doc_id, "operation": "rotate", "page_number": 2, "rotation_angle": 90},
         )
         assert rot_r.status_code == 200 and rot_r.json()["new_rotation"] == 90
 
         reord_r = requests.post(
             f"{BASE_URL}/api/pdf/pages",
+            headers=headers,
             json={"document_id": doc_id, "operation": "reorder", "page_number": 1, "page_order": [2, 1]},
         )
         assert reord_r.status_code == 200
 
-        print("[11/12] PDF Utilities (Compress, Watermark, Page Numbers, Protect, Word/Excel/PPT/Images)")
+        print("[11/13] PDF Utilities & Download Token Enforcement")
         for endpoint, payload in [
             ("/api/pdf/utils/compress", {"document_id": doc_id, "level": "medium"}),
             ("/api/pdf/utils/watermark", {"document_id": doc_id, "text": "DRAFT"}),
             ("/api/pdf/utils/page-numbers", {"document_id": doc_id, "position": "bottom-center"}),
             ("/api/pdf/utils/protect", {"document_id": doc_id, "password": "TestPassword!"}),
         ]:
-            ur = requests.post(f"{BASE_URL}{endpoint}", json=payload)
+            ur = requests.post(f"{BASE_URL}{endpoint}", headers=headers, json=payload)
             assert ur.status_code == 200 and "download_url" in ur.json()
-            dl = requests.get(f"{BASE_URL}{ur.json()['download_url']}")
+            dl_url = ur.json()["download_url"]
+            # Strip token to verify 403 protection
+            dl_no_tok = requests.get(f"{BASE_URL}{dl_url.split('?')[0]}")
+            assert dl_no_tok.status_code == 403
+            # With token succeeds
+            dl = requests.get(f"{BASE_URL}{dl_url}")
             assert dl.status_code == 200 and len(dl.content) > 100
 
-        print("[12/12] Export Final Edited PDF & Verify Persisted Changes")
-        exp = requests.get(f"{BASE_URL}/api/pdf/export/{doc_id}")
+        print("[12/13] Export Final Edited PDF & Verify Persisted Changes")
+        exp = requests.get(f"{BASE_URL}/api/pdf/export/{doc_id}", headers=headers)
         assert exp.status_code == 200
         exported_doc = pymupdf.open(stream=exp.content, filetype="pdf")
         assert len(exported_doc) == 2
-        # After reordering [2, 1], original page 1 is now index 1 and original page 2 (rotated 90) is index 0
         assert exported_doc[0].rotation == 90
         p1_text = exported_doc[1].get_text()
         assert "Direct edited sentence verified." in p1_text
@@ -233,9 +267,13 @@ def run_e2e_suite():
         assert "UpdatedTarget" in p1_text
         exported_doc.close()
 
-        # Clean up test document
-        requests.delete(f"{BASE_URL}/api/documents/{doc_id}")
-        print("\nALL 12 END-TO-END HTTP API & PDF VERIFICATION TESTS PASSED!")
+        print("[13/13] Ephemeral Purge Verification")
+        purge = requests.post(f"{BASE_URL}/api/documents/{doc_id}/purge?token={doc_token}")
+        assert purge.status_code == 200 and purge.json()["purged"] is True
+        # After purge, document must be completely gone (404)
+        after_purge = requests.get(f"{BASE_URL}/api/documents/{doc_id}", headers=headers)
+        assert after_purge.status_code == 404
+        print("\nALL 13 END-TO-END HTTP API & PRIVACY ISOLATION TESTS PASSED!")
 
     finally:
         proc.terminate()

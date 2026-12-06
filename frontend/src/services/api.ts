@@ -1,6 +1,7 @@
 /**
  * PDF NEXUS - API Service Client
- * Resolves backend URL dynamically across local dev, Render Blueprint, and Vercel.
+ * Resolves backend URL dynamically and enforces per-session in-memory document tokens
+ * so uploaded PDFs remain strictly private and are never persisted or shared.
  */
 
 import { DocumentMetadata } from '../types/pdf';
@@ -21,6 +22,25 @@ function resolveApiOrigin(): string {
 
 export const API_ORIGIN = resolveApiOrigin();
 export const API_BASE = `${API_ORIGIN}/api`;
+
+// Ephemeral in-memory token store (wiped automatically on page reload or tab close)
+const docTokens = new Map<string, string>();
+
+function getDocHeaders(docId: string, extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra || {}) };
+  const token = docTokens.get(docId);
+  if (token) {
+    headers['X-Doc-Token'] = token;
+  }
+  return headers;
+}
+
+function appendTokenQuery(url: string, docId: string): string {
+  const token = docTokens.get(docId);
+  if (!token) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}token=${encodeURIComponent(token)}`;
+}
 
 export const api = {
   async checkHealth(): Promise<boolean> {
@@ -49,6 +69,7 @@ export const api = {
   async uploadDocument(file: File): Promise<{
     success: boolean;
     document_id: string;
+    access_token?: string;
     filename: string;
     page_count: number;
     metadata: DocumentMetadata;
@@ -70,7 +91,11 @@ export const api = {
           const err = await res.json().catch(() => ({ detail: 'Upload failed' }));
           throw new Error(err.detail || 'Upload failed');
         }
-        return res.json();
+        const data = await res.json();
+        if (data?.document_id && data?.access_token) {
+          docTokens.set(data.document_id, data.access_token);
+        }
+        return data;
       } catch (err: any) {
         lastError = err instanceof Error ? err : new Error('Upload failed');
         if (attempt < 2 && lastError.message === 'Failed to fetch') {
@@ -88,41 +113,51 @@ export const api = {
     document: any;
     inspection: DocumentMetadata;
   }> {
-    const res = await fetch(`${API_BASE}/documents/${docId}`);
+    const res = await fetch(`${API_BASE}/documents/${docId}`, {
+      headers: getDocHeaders(docId),
+    });
     if (!res.ok) throw new Error('Failed to load document');
     return res.json();
   },
 
-  async listDocuments(): Promise<
-    Array<{
-      id: string;
-      filename: string;
-      file_size: number;
-      page_count: number;
-      created_at: string;
-    }>
-  > {
-    const res = await fetch(`${API_BASE}/documents`);
-    if (!res.ok) return [];
-    return res.json();
+  async purgeDocument(docId: string): Promise<void> {
+    const token = docTokens.get(docId);
+    if (!token) return;
+    try {
+      await fetch(`${API_BASE}/documents/${docId}`, {
+        method: 'DELETE',
+        headers: { 'X-Doc-Token': token },
+        keepalive: true,
+      });
+    } catch {
+      // Ignore network errors during cleanup
+    } finally {
+      docTokens.delete(docId);
+    }
   },
 
-  async deleteDocument(docId: string): Promise<{ success: boolean }> {
-    const res = await fetch(`${API_BASE}/documents/${docId}`, { method: 'DELETE' });
-    if (!res.ok) throw new Error('Failed to delete document');
-    return res.json();
+  purgeDocumentBeacon(docId: string): void {
+    const token = docTokens.get(docId);
+    if (!token) return;
+    const url = `${API_BASE}/documents/${docId}/purge?token=${encodeURIComponent(token)}`;
+    if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+      navigator.sendBeacon(url);
+    } else {
+      fetch(url, { method: 'POST', keepalive: true }).catch(() => {});
+    }
+    docTokens.delete(docId);
   },
 
   getPDFFileUrl(docId: string, version: number = 0): string {
-    return `${API_BASE}/documents/${docId}/file?v=${version}`;
+    return appendTokenQuery(`${API_BASE}/documents/${docId}/file?v=${version}`, docId);
   },
 
   getThumbnailUrl(docId: string, pageNum: number, version: number = 0): string {
-    return `${API_BASE}/documents/${docId}/thumbnail/${pageNum}?v=${version}`;
+    return appendTokenQuery(`${API_BASE}/documents/${docId}/thumbnail/${pageNum}?v=${version}`, docId);
   },
 
   getExportUrl(docId: string): string {
-    return `${API_BASE}/pdf/export/${docId}`;
+    return appendTokenQuery(`${API_BASE}/pdf/export/${docId}`, docId);
   },
 
   // Existing Text Editing (Direct or Overlay Mode)
@@ -151,7 +186,7 @@ export const api = {
   }> {
     const res = await fetch(`${API_BASE}/pdf/edit-text`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(payload.document_id, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -172,7 +207,7 @@ export const api = {
   }) {
     const res = await fetch(`${API_BASE}/pdf/find-replace`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(payload.document_id, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -184,7 +219,10 @@ export const api = {
 
   // Undo & Redo
   async undo(docId: string) {
-    const res = await fetch(`${API_BASE}/pdf/undo/${docId}`, { method: 'POST' });
+    const res = await fetch(`${API_BASE}/pdf/undo/${docId}`, {
+      method: 'POST',
+      headers: getDocHeaders(docId),
+    });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: 'Nothing to undo' }));
       throw new Error(err.detail || 'Nothing to undo');
@@ -193,7 +231,10 @@ export const api = {
   },
 
   async redo(docId: string) {
-    const res = await fetch(`${API_BASE}/pdf/redo/${docId}`, { method: 'POST' });
+    const res = await fetch(`${API_BASE}/pdf/redo/${docId}`, {
+      method: 'POST',
+      headers: getDocHeaders(docId),
+    });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: 'Nothing to redo' }));
       throw new Error(err.detail || 'Nothing to redo');
@@ -215,7 +256,7 @@ export const api = {
   }) {
     const res = await fetch(`${API_BASE}/pdf/add-text`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(payload.document_id, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to add text');
@@ -234,7 +275,7 @@ export const api = {
   }) {
     const res = await fetch(`${API_BASE}/pdf/images`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(payload.document_id, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Image operation failed');
@@ -255,7 +296,7 @@ export const api = {
   }) {
     const res = await fetch(`${API_BASE}/pdf/annotations`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(payload.document_id, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Annotation failed');
@@ -272,7 +313,7 @@ export const api = {
   }) {
     const res = await fetch(`${API_BASE}/pdf/signatures`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(payload.document_id, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Signature application failed');
@@ -290,7 +331,7 @@ export const api = {
   }) {
     const res = await fetch(`${API_BASE}/pdf/pages`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(payload.document_id, { 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -304,7 +345,7 @@ export const api = {
   async compressPDF(docId: string, level: string = 'medium') {
     const res = await fetch(`${API_BASE}/pdf/utils/compress`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(docId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ document_id: docId, level }),
     });
     return res.json();
@@ -313,7 +354,7 @@ export const api = {
   async protectPDF(docId: string, password: string) {
     const res = await fetch(`${API_BASE}/pdf/utils/protect`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(docId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ document_id: docId, password }),
     });
     return res.json();
@@ -322,7 +363,7 @@ export const api = {
   async watermarkPDF(docId: string, text: string) {
     const res = await fetch(`${API_BASE}/pdf/utils/watermark`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(docId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         document_id: docId,
         text,
@@ -338,7 +379,7 @@ export const api = {
   async addPageNumbers(docId: string, position: string = 'bottom-center') {
     const res = await fetch(`${API_BASE}/pdf/utils/page-numbers`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(docId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         document_id: docId,
         position,
@@ -358,7 +399,10 @@ export const api = {
         : targetFormat === 'pptx'
         ? 'pdf-to-pptx'
         : 'pdf-to-images';
-    const res = await fetch(`${API_BASE}/pdf/utils/convert/${endpoint}/${docId}`, { method: 'POST' });
+    const res = await fetch(`${API_BASE}/pdf/utils/convert/${endpoint}/${docId}`, {
+      method: 'POST',
+      headers: getDocHeaders(docId),
+    });
     return res.json();
   },
 
@@ -366,7 +410,7 @@ export const api = {
   async runOCR(docId: string, languages: string[] = ['eng', 'hin']) {
     const res = await fetch(`${API_BASE}/pdf/ocr`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(docId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ document_id: docId, languages, make_searchable: true }),
     });
     return res.json();
@@ -376,7 +420,7 @@ export const api = {
   async summarizeDoc(docId: string, mode: string = 'summary') {
     const res = await fetch(`${API_BASE}/ai/summarize`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(docId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ document_id: docId, mode }),
     });
     return res.json();
@@ -385,7 +429,7 @@ export const api = {
   async askAI(docId: string, question: string) {
     const res = await fetch(`${API_BASE}/ai/ask`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(docId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ document_id: docId, question }),
     });
     return res.json();
@@ -394,7 +438,7 @@ export const api = {
   async translateDoc(docId: string, targetLanguage: string, selectedText?: string) {
     const res = await fetch(`${API_BASE}/ai/translate`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getDocHeaders(docId, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         document_id: docId,
         target_language: targetLanguage,

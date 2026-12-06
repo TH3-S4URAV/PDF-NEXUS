@@ -2,16 +2,18 @@
 PDF NEXUS - PDF Editing API
 Endpoints for Direct Edit, Overlay Redaction, Text Addition, Find & Replace,
 Images, Annotations, Signatures, Page Management, Undo/Redo, and Export.
+All endpoints enforce strict per-document access token verification.
 """
 
 import uuid
 from pathlib import Path
 from typing import Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Header, Query, Depends
 from fastapi.responses import FileResponse
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.security import get_current_user_optional, verify_document_access
 from app.schemas.pdf_schemas import (
     EditTextRequest, AddTextRequest, ImageOperationRequest,
     AnnotationRequest, SignatureRequest, PageManagementRequest, FindReplaceRequest
@@ -28,18 +30,17 @@ import pymupdf
 router = APIRouter(prefix="/pdf", tags=["PDF Editing"])
 
 
-def get_doc_file_path(document_id: str) -> tuple[Path, str]:
-    with get_db() as conn:
-        row = conn.execute(
-            "SELECT stored_filename, filename FROM documents WHERE id = ? AND is_deleted = 0",
-            (document_id,),
-        ).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Document not found.")
+def get_authorized_doc_file(
+    document_id: str,
+    x_doc_token: Optional[str],
+    token: Optional[str],
+    user_payload: Optional[dict],
+) -> tuple[Path, str, str]:
+    row = verify_document_access(document_id, x_doc_token, token, user_payload)
     file_path = settings.UPLOADS_PATH / row["stored_filename"]
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Document file missing.")
-    return file_path, row["filename"]
+    return file_path, row["filename"], row.get("access_token") or ""
 
 
 def prepare_new_version_path(document_id: str) -> tuple[str, str, Path]:
@@ -73,7 +74,6 @@ def commit_new_version(
                 if v["stored_filename"] == doc_row["stored_filename"]:
                     current_ver_num = v["version_num"]
                     break
-            # Prune redo stack beyond current version
             conn.execute(
                 "DELETE FROM document_versions WHERE document_id = ? AND version_num > ?",
                 (document_id, current_ver_num),
@@ -101,12 +101,14 @@ def commit_new_version(
 
 
 @router.post("/edit-text")
-def edit_existing_text(req: EditTextRequest):
-    """
-    Core Feature: Edits existing PDF text via Direct Edit Mode (Mode A)
-    or Overlay Redaction & Replacement Mode (Mode B).
-    """
-    file_path, orig_name = get_doc_file_path(req.document_id)
+def edit_existing_text(
+    req: EditTextRequest,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
+    """Core Feature: Edits existing PDF text via Direct Edit Mode (Mode A) or Overlay Mode (Mode B)."""
+    file_path, orig_name, _ = get_authorized_doc_file(req.document_id, x_doc_token, token, user_payload)
     version_id, new_filename, new_version_path = prepare_new_version_path(req.document_id)
 
     try:
@@ -162,12 +164,17 @@ def edit_existing_text(req: EditTextRequest):
 
 
 @router.post("/find-replace")
-def find_and_replace(req: FindReplaceRequest):
+def find_and_replace(
+    req: FindReplaceRequest,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
     """Finds all occurrences of text across the document or a page and replaces them."""
     if not req.find_text.strip():
         raise HTTPException(status_code=400, detail="Search text cannot be empty.")
 
-    file_path, orig_name = get_doc_file_path(req.document_id)
+    file_path, orig_name, _ = get_authorized_doc_file(req.document_id, x_doc_token, token, user_payload)
     version_id, new_filename, new_version_path = prepare_new_version_path(req.document_id)
 
     doc = pymupdf.open(file_path)
@@ -181,12 +188,10 @@ def find_and_replace(req: FindReplaceRequest):
 
         for pno in target_pages:
             page = doc[pno]
-            flags = 0 if req.match_case else 0  # PyMuPDF search_for is case-insensitive by default unless TEXT_IGNORECASE toggled
             quads = page.search_for(req.find_text, quads=True)
             if not quads:
                 continue
 
-            # Inspect span styling near matches
             text_dict = page.get_text("dict")
             spans_flat = []
             for b in text_dict.get("blocks", []):
@@ -202,8 +207,13 @@ def find_and_replace(req: FindReplaceRequest):
                     extracted = page.get_textbox(r).strip()
                     if req.find_text not in extracted:
                         continue
-                # Match closest span style
-                matched_style = {"font": "Helvetica", "size": 11.0, "color": (0.0, 0.0, 0.0), "bold": False, "italic": False}
+                matched_style = {
+                    "font": "Helvetica",
+                    "size": 11.0,
+                    "color": (0.0, 0.0, 0.0),
+                    "bold": False,
+                    "italic": False,
+                }
                 for s in spans_flat:
                     s_rect = pymupdf.Rect(s["bbox"])
                     if s_rect.intersects(r):
@@ -270,9 +280,14 @@ def find_and_replace(req: FindReplaceRequest):
 
 
 @router.post("/add-text")
-def add_new_text(req: AddTextRequest):
+def add_new_text(
+    req: AddTextRequest,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
     """Adds a new text element to the specified coordinates on the page."""
-    file_path, orig_name = get_doc_file_path(req.document_id)
+    file_path, orig_name, _ = get_authorized_doc_file(req.document_id, x_doc_token, token, user_payload)
     version_id, new_filename, new_version_path = prepare_new_version_path(req.document_id)
 
     try:
@@ -309,9 +324,14 @@ def add_new_text(req: AddTextRequest):
 
 
 @router.post("/images")
-def handle_image_operation(req: ImageOperationRequest):
+def handle_image_operation(
+    req: ImageOperationRequest,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
     """Adds, replaces, or deletes images on a page."""
-    file_path, orig_name = get_doc_file_path(req.document_id)
+    file_path, orig_name, _ = get_authorized_doc_file(req.document_id, x_doc_token, token, user_payload)
     version_id, new_filename, new_version_path = prepare_new_version_path(req.document_id)
 
     try:
@@ -371,9 +391,14 @@ def handle_image_operation(req: ImageOperationRequest):
 
 
 @router.post("/annotations")
-def handle_annotation(req: AnnotationRequest):
+def handle_annotation(
+    req: AnnotationRequest,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
     """Applies highlights, shapes, freehand ink drawings, or notes."""
-    file_path, orig_name = get_doc_file_path(req.document_id)
+    file_path, orig_name, _ = get_authorized_doc_file(req.document_id, x_doc_token, token, user_payload)
     version_id, new_filename, new_version_path = prepare_new_version_path(req.document_id)
 
     try:
@@ -407,9 +432,14 @@ def handle_annotation(req: AnnotationRequest):
 
 
 @router.post("/signatures")
-def handle_signature(req: SignatureRequest):
+def handle_signature(
+    req: SignatureRequest,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
     """Stamps user signature."""
-    file_path, orig_name = get_doc_file_path(req.document_id)
+    file_path, orig_name, _ = get_authorized_doc_file(req.document_id, x_doc_token, token, user_payload)
     version_id, new_filename, new_version_path = prepare_new_version_path(req.document_id)
 
     try:
@@ -439,9 +469,14 @@ def handle_signature(req: SignatureRequest):
 
 
 @router.post("/pages")
-def handle_page_management(req: PageManagementRequest):
+def handle_page_management(
+    req: PageManagementRequest,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
     """Executes rotate, delete, duplicate, reorder, insert blank, or crop."""
-    file_path, orig_name = get_doc_file_path(req.document_id)
+    file_path, orig_name, _ = get_authorized_doc_file(req.document_id, x_doc_token, token, user_payload)
     version_id, new_filename, new_version_path = prepare_new_version_path(req.document_id)
 
     try:
@@ -486,16 +521,15 @@ def handle_page_management(req: PageManagementRequest):
 
 
 @router.post("/undo/{document_id}")
-def undo_document_change(document_id: str):
+def undo_document_change(
+    document_id: str,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
     """Reverts document to the previous version in history."""
+    doc_row = verify_document_access(document_id, x_doc_token, token, user_payload)
     with get_db() as conn:
-        doc_row = conn.execute(
-            "SELECT stored_filename, filename FROM documents WHERE id = ? AND is_deleted = 0",
-            (document_id,),
-        ).fetchone()
-        if not doc_row:
-            raise HTTPException(status_code=404, detail="Document not found.")
-
         versions = conn.execute(
             "SELECT version_num, stored_filename, description FROM document_versions WHERE document_id = ? ORDER BY version_num ASC",
             (document_id,),
@@ -529,16 +563,15 @@ def undo_document_change(document_id: str):
 
 
 @router.post("/redo/{document_id}")
-def redo_document_change(document_id: str):
+def redo_document_change(
+    document_id: str,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
     """Restores the next version in history after an undo."""
+    doc_row = verify_document_access(document_id, x_doc_token, token, user_payload)
     with get_db() as conn:
-        doc_row = conn.execute(
-            "SELECT stored_filename, filename FROM documents WHERE id = ? AND is_deleted = 0",
-            (document_id,),
-        ).fetchone()
-        if not doc_row:
-            raise HTTPException(status_code=404, detail="Document not found.")
-
         versions = conn.execute(
             "SELECT version_num, stored_filename, description FROM document_versions WHERE document_id = ? ORDER BY version_num ASC",
             (document_id,),
@@ -572,15 +605,29 @@ def redo_document_change(document_id: str):
 
 
 @router.get("/export/{document_id}")
-def export_pdf(document_id: str):
+def export_pdf(
+    document_id: str,
+    x_doc_token: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+    user_payload: Optional[dict] = Depends(get_current_user_optional),
+):
     """Generates and serves a clean, optimized download of the edited PDF."""
-    file_path, orig_name = get_doc_file_path(document_id)
+    file_path, orig_name, doc_token = get_authorized_doc_file(
+        document_id, x_doc_token, token, user_payload
+    )
     export_name = f"PDF_NEXUS_Edited_{orig_name}"
-    export_path = settings.EXPORTS_PATH / f"{uuid.uuid4().hex[:8]}_{export_name}"
+    stored_export = f"{uuid.uuid4().hex[:8]}_{export_name}"
+    export_path = settings.EXPORTS_PATH / stored_export
 
     doc = pymupdf.open(file_path)
     doc.save(str(export_path), garbage=4, deflate=True, clean=True)
     doc.close()
+
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO export_history (id, document_id, access_token, export_type, stored_filename, file_size) VALUES (?, ?, ?, 'pdf', ?, ?)",
+            (str(uuid.uuid4()), document_id, doc_token, stored_export, export_path.stat().st_size),
+        )
 
     return FileResponse(
         path=str(export_path),
