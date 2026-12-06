@@ -39,10 +39,32 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [engineStatus, setEngineStatus] = useState<'waking' | 'ready'>('waking');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    api.listDocuments().then(setRecentDocs).catch(() => {});
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const wakeBackend = async () => {
+      const ok = await api.checkHealth();
+      if (!active) return;
+      if (ok) {
+        setEngineStatus('ready');
+        api.listDocuments().then((docs) => {
+          if (active) setRecentDocs(docs);
+        }).catch(() => {});
+      } else {
+        setEngineStatus('waking');
+        timer = setTimeout(wakeBackend, 4000);
+      }
+    };
+
+    wakeBackend();
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   const handleFileUpload = async (file: File) => {
@@ -137,9 +159,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <Moon className="w-5 h-5 text-slate-600" />
               )}
             </button>
-            <div className="flex items-center space-x-2 text-xs font-medium px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="hidden sm:inline">Engine Ready</span>
+            <div
+              className={`flex items-center space-x-2 text-xs font-medium px-3 py-1.5 rounded-lg border ${
+                engineStatus === 'ready'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
+              }`}
+              title={
+                engineStatus === 'ready'
+                  ? 'Backend PDF Engine is online and ready'
+                  : 'Waking up free-tier cloud PDF engine (~20-40s on first visit)'
+              }
+            >
+              <span
+                className={`w-2 h-2 rounded-full animate-pulse ${
+                  engineStatus === 'ready' ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              ></span>
+              <span className="hidden sm:inline">
+                {engineStatus === 'ready' ? 'Engine Ready' : 'Waking Engine...'}
+              </span>
             </div>
           </div>
         </div>

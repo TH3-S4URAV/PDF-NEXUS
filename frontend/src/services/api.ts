@@ -23,6 +23,20 @@ export const API_ORIGIN = resolveApiOrigin();
 export const API_BASE = `${API_ORIGIN}/api`;
 
 export const api = {
+  async checkHealth(): Promise<boolean> {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch(`${API_BASE}/health`, { signal: controller.signal });
+      clearTimeout(timeoutId);
+      if (!res.ok) return false;
+      const data = await res.json();
+      return data?.status === 'healthy';
+    } catch {
+      return false;
+    }
+  },
+
   getDownloadUrl(relativePath: string): string {
     if (!relativePath) return '#';
     if (relativePath.startsWith('http://') || relativePath.startsWith('https://')) {
