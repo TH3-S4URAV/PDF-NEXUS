@@ -447,18 +447,20 @@ export const App: React.FC = () => {
   }, [documentId, canRedo]);
 
   // Export & Download Edited PDF
-  const handleExport = useCallback(() => {
+  const handleExport = useCallback(async () => {
     if (!documentId) return;
     setIsExporting(true);
-    const exportUrl = api.getExportUrl(documentId);
-    const a = document.createElement('a');
-    a.href = exportUrl;
-    a.download = `PDF_NEXUS_Edited_${docMetadata?.filename || 'document.pdf'}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => setIsExporting(false), 1000);
-    showToast('Download initiated!');
+    try {
+      await api.exportDocument(
+        documentId,
+        `PDF_NEXUS_Edited_${docMetadata?.filename || 'document.pdf'}`
+      );
+      showToast('Edited PDF downloaded!');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to download PDF');
+    } finally {
+      setIsExporting(false);
+    }
   }, [documentId, docMetadata]);
 
   // Keyboard Shortcuts

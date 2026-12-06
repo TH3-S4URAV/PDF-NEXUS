@@ -4,6 +4,7 @@
  * so uploaded PDFs remain strictly private and are never persisted or shared.
  */
 
+import { Capacitor } from '@capacitor/core';
 import { DocumentMetadata } from '../types/pdf';
 
 function resolveApiOrigin(): string {
@@ -158,6 +159,47 @@ export const api = {
 
   getExportUrl(docId: string): string {
     return appendTokenQuery(`${API_BASE}/pdf/export/${docId}`, docId);
+  },
+
+  /**
+   * Downloads a file via authenticated fetch + Blob object URL on web so cross-origin
+   * downloads never trigger top-level navigation or premature unload/purge events.
+   * On native Capacitor Android, opens the signed URL externally so Android DownloadManager handles it.
+   */
+  async downloadFileFromUrl(url: string, filename: string, docId?: string): Promise<void> {
+    const resolvedUrl = url.startsWith('http://') || url.startsWith('https://')
+      ? url
+      : `${API_ORIGIN}${url.startsWith('/') ? '' : '/'}${url}`;
+
+    if (Capacitor.isNativePlatform()) {
+      const signedUrl = docId && !resolvedUrl.includes('token=')
+        ? appendTokenQuery(resolvedUrl, docId)
+        : resolvedUrl;
+      window.open(signedUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    const res = await fetch(resolvedUrl, {
+      headers: docId ? getDocHeaders(docId) : undefined,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: `Download failed (${res.status})` }));
+      throw new Error(err.detail || `Download failed (${res.status})`);
+    }
+
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+  },
+
+  async exportDocument(docId: string, filename: string): Promise<void> {
+    return this.downloadFileFromUrl(`${API_BASE}/pdf/export/${docId}`, filename, docId);
   },
 
   // Existing Text Editing (Direct or Overlay Mode)

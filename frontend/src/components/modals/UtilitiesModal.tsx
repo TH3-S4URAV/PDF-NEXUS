@@ -284,15 +284,20 @@ export const UtilitiesModal: React.FC<UtilitiesModalProps> = ({
                   Reduced file size by {result.savings_percentage}%
                 </p>
               )}
-              <a
-                href={api.getDownloadUrl(result.download_url)}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-sm"
+              <button
+                type="button"
+                onClick={() => {
+                  const fallbackName =
+                    result.download_url.split('?')[0].split('/').pop() || 'pdf_nexus_output.pdf';
+                  api
+                    .downloadFileFromUrl(result.download_url, fallbackName)
+                    .catch((err: any) => setError(err.message || 'Download failed'));
+                }}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-sm cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Download Generated File</span>
-              </a>
+              </button>
             </div>
           )}
 

@@ -125,15 +125,20 @@ export const OCRModal: React.FC<OCRModalProps> = ({
                 OCR successfully recognized and embedded text across all {ocrResult.pages?.length || 1} pages.
               </p>
               {ocrResult.download_url && (
-                <a
-                  href={api.getDownloadUrl(ocrResult.download_url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-sm"
+                <button
+                  type="button"
+                  onClick={() => {
+                    const fallbackName =
+                      ocrResult.download_url.split('?')[0].split('/').pop() || 'searchable_ocr.pdf';
+                    api
+                      .downloadFileFromUrl(ocrResult.download_url, fallbackName)
+                      .catch((err: any) => setError(err.message || 'Download failed'));
+                  }}
+                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-sm cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download Searchable PDF</span>
-                </a>
+                </button>
               )}
             </div>
           )}
