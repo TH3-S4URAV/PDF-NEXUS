@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: /sitemap.xml
+Sitemap: https://pdf-nexus-frontend.onrender.com/sitemap.xml

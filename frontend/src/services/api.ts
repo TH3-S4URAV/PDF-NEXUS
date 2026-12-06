@@ -13,7 +13,8 @@ function resolveApiOrigin(): string {
   const renderHost = import.meta.env.VITE_API_HOST;
   if (renderHost) {
     const cleanHost = renderHost.replace(/^https?:\/\//, '').replace(/\/$/, '');
-    return `https://${cleanHost}`;
+    const fqdn = cleanHost.includes('.') ? cleanHost : `${cleanHost}.onrender.com`;
+    return `https://${fqdn}`;
   }
   return 'http://127.0.0.1:8000';
 }
