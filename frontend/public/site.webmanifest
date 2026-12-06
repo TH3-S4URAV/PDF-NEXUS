@@ -1,0 +1,16 @@
+{
+  "name": "PDF NEXUS — Online PDF Editor",
+  "short_name": "PDF NEXUS",
+  "description": "Professional online PDF text editor, OCR engine, and document converter.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0c86eb",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

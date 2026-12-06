@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.security import safe_resolve_path
 from app.schemas.pdf_schemas import (
     MergeRequest, SplitRequest, CompressRequest,
     ProtectRequest, UnlockRequest, WatermarkRequest, PageNumberRequest
@@ -192,8 +193,8 @@ def page_numbers_document(req: PageNumberRequest):
 
 @router.get("/download/{filename}")
 def download_utility_export(filename: str):
-    """Serves generated utility output."""
-    file_path = settings.EXPORTS_PATH / filename
+    """Serves generated utility output safely."""
+    file_path = safe_resolve_path(settings.EXPORTS_PATH, filename)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Exported file not found.")
-    return FileResponse(path=str(file_path), filename=filename)
+    return FileResponse(path=str(file_path), filename=file_path.name)

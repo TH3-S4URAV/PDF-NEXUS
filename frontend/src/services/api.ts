@@ -1,12 +1,35 @@
 /**
  * PDF NEXUS - API Service Client
+ * Resolves backend URL dynamically across local dev, Render Blueprint, and Vercel.
  */
 
-import { DocumentMetadata, PageInspection } from '../types/pdf';
+import { DocumentMetadata } from '../types/pdf';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api';
+function resolveApiOrigin(): string {
+  const explicitUrl = import.meta.env.VITE_API_BASE_URL;
+  if (explicitUrl) {
+    return explicitUrl.replace(/\/api\/?$/, '').replace(/\/$/, '');
+  }
+  const renderHost = import.meta.env.VITE_API_HOST;
+  if (renderHost) {
+    const cleanHost = renderHost.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    return `https://${cleanHost}`;
+  }
+  return 'http://127.0.0.1:8000';
+}
+
+export const API_ORIGIN = resolveApiOrigin();
+export const API_BASE = `${API_ORIGIN}/api`;
 
 export const api = {
+  getDownloadUrl(relativePath: string): string {
+    if (!relativePath) return '#';
+    if (relativePath.startsWith('http://') || relativePath.startsWith('https://')) {
+      return relativePath;
+    }
+    return `${API_ORIGIN}${relativePath.startsWith('/') ? '' : '/'}${relativePath}`;
+  },
+
   // Document Operations
   async uploadDocument(file: File): Promise<{
     success: boolean;
@@ -38,24 +61,32 @@ export const api = {
     return res.json();
   },
 
-  async listDocuments(): Promise<Array<{
-    id: string;
-    filename: string;
-    file_size: number;
-    page_count: number;
-    created_at: string;
-  }>> {
+  async listDocuments(): Promise<
+    Array<{
+      id: string;
+      filename: string;
+      file_size: number;
+      page_count: number;
+      created_at: string;
+    }>
+  > {
     const res = await fetch(`${API_BASE}/documents`);
     if (!res.ok) return [];
     return res.json();
   },
 
-  getPDFFileUrl(docId: string): string {
-    return `${API_BASE}/documents/${docId}/file`;
+  async deleteDocument(docId: string): Promise<{ success: boolean }> {
+    const res = await fetch(`${API_BASE}/documents/${docId}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete document');
+    return res.json();
   },
 
-  getThumbnailUrl(docId: string, pageNum: number): string {
-    return `${API_BASE}/documents/${docId}/thumbnail/${pageNum}`;
+  getPDFFileUrl(docId: string, version: number = 0): string {
+    return `${API_BASE}/documents/${docId}/file?v=${version}`;
+  },
+
+  getThumbnailUrl(docId: string, pageNum: number, version: number = 0): string {
+    return `${API_BASE}/documents/${docId}/thumbnail/${pageNum}?v=${version}`;
   },
 
   getExportUrl(docId: string): string {
@@ -83,6 +114,8 @@ export const api = {
     mode: string;
     updated_inspection: DocumentMetadata;
     font_warning?: string;
+    can_undo?: boolean;
+    can_redo?: boolean;
   }> {
     const res = await fetch(`${API_BASE}/pdf/edit-text`, {
       method: 'POST',
@@ -92,6 +125,46 @@ export const api = {
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: 'Failed to edit text' }));
       throw new Error(err.detail || 'Failed to edit text');
+    }
+    return res.json();
+  },
+
+  // Find and Replace
+  async findReplace(payload: {
+    document_id: string;
+    find_text: string;
+    replace_text: string;
+    mode: 'direct' | 'overlay';
+    page_number?: number;
+    match_case?: boolean;
+  }) {
+    const res = await fetch(`${API_BASE}/pdf/find-replace`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: 'Find & replace failed' }));
+      throw new Error(err.detail || 'Find & replace failed');
+    }
+    return res.json();
+  },
+
+  // Undo & Redo
+  async undo(docId: string) {
+    const res = await fetch(`${API_BASE}/pdf/undo/${docId}`, { method: 'POST' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: 'Nothing to undo' }));
+      throw new Error(err.detail || 'Nothing to undo');
+    }
+    return res.json();
+  },
+
+  async redo(docId: string) {
+    const res = await fetch(`${API_BASE}/pdf/redo/${docId}`, { method: 'POST' });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: 'Nothing to redo' }));
+      throw new Error(err.detail || 'Nothing to redo');
     }
     return res.json();
   },
@@ -177,10 +250,11 @@ export const api = {
   // Page Operations
   async handlePage(payload: {
     document_id: string;
-    operation: 'rotate' | 'delete' | 'duplicate' | 'insert_blank' | 'crop';
+    operation: 'rotate' | 'delete' | 'duplicate' | 'insert_blank' | 'crop' | 'reorder';
     page_number: number;
     rotation_angle?: number;
     crop_rect?: number[];
+    page_order?: number[];
   }) {
     const res = await fetch(`${API_BASE}/pdf/pages`, {
       method: 'POST',
@@ -217,7 +291,14 @@ export const api = {
     const res = await fetch(`${API_BASE}/pdf/utils/watermark`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ document_id: docId, text, font_size: 40.0, opacity: 0.3, rotation: 45.0, color: '#FF0000' }),
+      body: JSON.stringify({
+        document_id: docId,
+        text,
+        font_size: 40.0,
+        opacity: 0.3,
+        rotation: 45.0,
+        color: '#FF0000',
+      }),
     });
     return res.json();
   },
@@ -226,16 +307,25 @@ export const api = {
     const res = await fetch(`${API_BASE}/pdf/utils/page-numbers`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ document_id: docId, position, start_number: 1, format_template: 'Page {page} of {total}' }),
+      body: JSON.stringify({
+        document_id: docId,
+        position,
+        start_number: 1,
+        format_template: 'Page {page} of {total}',
+      }),
     });
     return res.json();
   },
 
   async convertDoc(docId: string, targetFormat: 'docx' | 'excel' | 'pptx' | 'images') {
-    const endpoint = targetFormat === 'docx' ? 'pdf-to-docx'
-      : targetFormat === 'excel' ? 'pdf-to-excel'
-      : targetFormat === 'pptx' ? 'pdf-to-pptx'
-      : 'pdf-to-images';
+    const endpoint =
+      targetFormat === 'docx'
+        ? 'pdf-to-docx'
+        : targetFormat === 'excel'
+        ? 'pdf-to-excel'
+        : targetFormat === 'pptx'
+        ? 'pdf-to-pptx'
+        : 'pdf-to-images';
     const res = await fetch(`${API_BASE}/pdf/utils/convert/${endpoint}/${docId}`, { method: 'POST' });
     return res.json();
   },
@@ -273,8 +363,12 @@ export const api = {
     const res = await fetch(`${API_BASE}/ai/translate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ document_id: docId, target_language: targetLanguage, selected_text: selectedText }),
+      body: JSON.stringify({
+        document_id: docId,
+        target_language: targetLanguage,
+        selected_text: selectedText,
+      }),
     });
     return res.json();
-  }
+  },
 };

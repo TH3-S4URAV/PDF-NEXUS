@@ -150,7 +150,8 @@ def get_document_file(document_id: str):
     return FileResponse(
         path=str(file_path),
         media_type="application/pdf",
-        filename=row["filename"]
+        filename=row["filename"],
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"}
     )
 
 @router.get("/{document_id}/thumbnail/{page_num}")
@@ -164,7 +165,11 @@ def get_page_thumbnail(document_id: str, page_num: int):
     file_path = settings.UPLOADS_PATH / row["stored_filename"]
     try:
         png_bytes = render_page_thumbnail(file_path, page_num)
-        return Response(content=png_bytes, media_type="image/png")
+        return Response(
+            content=png_bytes,
+            media_type="image/png",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"}
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to generate thumbnail: {str(e)}")
 

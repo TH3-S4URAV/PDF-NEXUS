@@ -87,37 +87,38 @@ def overlay_edit_text(
     elif alignment == "justify":
         align_code = 3
         
-    # Multi-line vs single line
-    if "\n" in new_text or len(new_text) > 40:
-        box_width = max(rect.width, 150.0)
-        box_height = max(rect.height, fs * 2.0)
-        text_rect = pymupdf.Rect(rect.x0, rect.y0, rect.x0 + box_width, rect.y0 + box_height)
-        page.insert_textbox(
-            text_rect,
-            new_text,
-            fontsize=fs,
-            fontname=font_code,
-            color=text_color_rgb,
-            align=align_code
-        )
-    else:
-        # Align within single line
-        baseline_y = rect.y1 - (fs * 0.25)
-        start_x = rect.x0
-        if alignment == "center":
-            text_len = pymupdf.get_text_length(new_text, fontname=font_code, fontsize=fs)
-            start_x = max(rect.x0, rect.x0 + (rect.width - text_len) / 2.0)
-        elif alignment == "right":
-            text_len = pymupdf.get_text_length(new_text, fontname=font_code, fontsize=fs)
-            start_x = max(rect.x0, rect.x1 - text_len)
-            
-        page.insert_text(
-            (start_x, baseline_y),
-            new_text,
-            fontsize=fs,
-            fontname=font_code,
-            color=text_color_rgb
-        )
+    # Multi-line vs single line (skip insertion if deleting text)
+    if new_text != "":
+        if "\n" in new_text or len(new_text) > 40:
+            box_width = max(rect.width, 150.0)
+            box_height = max(rect.height, fs * 2.0)
+            text_rect = pymupdf.Rect(rect.x0, rect.y0, rect.x0 + box_width, rect.y0 + box_height)
+            page.insert_textbox(
+                text_rect,
+                new_text,
+                fontsize=fs,
+                fontname=font_code,
+                color=text_color_rgb,
+                align=align_code
+            )
+        else:
+            # Align within single line
+            baseline_y = rect.y1 - (fs * 0.25)
+            start_x = rect.x0
+            if alignment == "center":
+                text_len = pymupdf.get_text_length(new_text, fontname=font_code, fontsize=fs)
+                start_x = max(rect.x0, rect.x0 + (rect.width - text_len) / 2.0)
+            elif alignment == "right":
+                text_len = pymupdf.get_text_length(new_text, fontname=font_code, fontsize=fs)
+                start_x = max(rect.x0, rect.x1 - text_len)
+                
+            page.insert_text(
+                (start_x, baseline_y),
+                new_text,
+                fontsize=fs,
+                fontname=font_code,
+                color=text_color_rgb
+            )
         
     doc.save(str(output_path), garbage=3, deflate=True)
     doc.close()

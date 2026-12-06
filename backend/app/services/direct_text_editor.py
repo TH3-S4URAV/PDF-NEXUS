@@ -73,28 +73,28 @@ def direct_edit_text(
     elif alignment == "justify":
         align_code = 3
         
-    # Re-insert the new text in the page content stream
-    # Using insert_textbox for multi-word or multi-line alignment, or insert_text for single span
-    if "\n" in new_text or len(new_text) > 40:
-        expanded_rect = pymupdf.Rect(target_rect.x0, target_rect.y0, max(target_rect.x1, target_rect.x0 + 200), target_rect.y1 + 40)
-        page.insert_textbox(
-            expanded_rect,
-            new_text,
-            fontsize=fs,
-            fontname=font_code,
-            color=color_rgb,
-            align=align_code
-        )
-    else:
-        # Single line baseline alignment
-        baseline_y = target_rect.y1 - (fs * 0.25)
-        page.insert_text(
-            (target_rect.x0, baseline_y),
-            new_text,
-            fontsize=fs,
-            fontname=font_code,
-            color=color_rgb
-        )
+    # Re-insert the new text in the page content stream (skip if deleting text)
+    if new_text != "":
+        if "\n" in new_text or len(new_text) > 40:
+            expanded_rect = pymupdf.Rect(target_rect.x0, target_rect.y0, max(target_rect.x1, target_rect.x0 + 200), target_rect.y1 + 40)
+            page.insert_textbox(
+                expanded_rect,
+                new_text,
+                fontsize=fs,
+                fontname=font_code,
+                color=color_rgb,
+                align=align_code
+            )
+        else:
+            # Single line baseline alignment
+            baseline_y = target_rect.y1 - (fs * 0.25)
+            page.insert_text(
+                (target_rect.x0, baseline_y),
+                new_text,
+                fontsize=fs,
+                fontname=font_code,
+                color=color_rgb
+            )
         
     doc.save(str(output_path), garbage=3, deflate=True)
     doc.close()

@@ -2,12 +2,13 @@ services:
   # Backend API Service (FastAPI + PyMuPDF + Tesseract)
   - type: web
     name: pdf-nexus-backend
-    env: python
+    runtime: python
     region: oregon
     plan: free
     rootDir: backend
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.0
@@ -21,12 +22,18 @@ services:
   # Frontend Web Application (React + Vite + Tailwind)
   - type: web
     name: pdf-nexus-frontend
-    env: static
+    runtime: static
     region: oregon
     plan: free
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
+    envVars:
+      - key: VITE_API_HOST
+        fromService:
+          type: web
+          name: pdf-nexus-backend
+          property: host
     routes:
       - type: rewrite
         source: /*

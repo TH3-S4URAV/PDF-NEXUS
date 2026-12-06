@@ -126,7 +126,7 @@ export const OCRModal: React.FC<OCRModalProps> = ({
               </p>
               {ocrResult.download_url && (
                 <a
-                  href={`http://127.0.0.1:8000${ocrResult.download_url}`}
+                  href={api.getDownloadUrl(ocrResult.download_url)}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-sm"

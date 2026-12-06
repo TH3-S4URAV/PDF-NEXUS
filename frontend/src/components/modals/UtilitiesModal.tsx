@@ -285,7 +285,7 @@ export const UtilitiesModal: React.FC<UtilitiesModalProps> = ({
                 </p>
               )}
               <a
-                href={`http://127.0.0.1:8000${result.download_url}`}
+                href={api.getDownloadUrl(result.download_url)}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-sm"

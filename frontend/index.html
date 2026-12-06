@@ -2,12 +2,115 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>PDF NEXUS — Free Online PDF Editor | Edit Existing Text, OCR &amp; PDF Converter</title>
+    <meta
+      name="description"
+      content="Edit existing PDF text, fonts, images, and pages directly in your browser with PDF NEXUS. Supports true vector redaction, English &amp; Hindi OCR, digital signatures, AES-256 protection, and PDF to Word/Excel/PowerPoint conversion."
+    />
+    <meta
+      name="keywords"
+      content="PDF NEXUS, online PDF editor, edit PDF text, free PDF editor, PDF to Word, PDF to Excel, OCR PDF Hindi English, redact PDF, sign PDF online, compress PDF, merge split PDF"
+    />
+    <meta name="author" content="PDF NEXUS" />
+    <meta
+      name="robots"
+      content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
+    />
+    <meta name="theme-color" content="#0c86eb" />
+
+    <!-- Icons & Manifest -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Open Graph / Social Search Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PDF NEXUS" />
+    <meta
+      property="og:title"
+      content="PDF NEXUS — Professional Online PDF Text Editor &amp; Document Platform"
+    />
+    <meta
+      property="og:description"
+      content="Edit original PDF text, match fonts, redact sensitive information, run English &amp; Hindi OCR, sign documents, and convert PDFs to Word, Excel, and PowerPoint online."
+    />
+    <meta property="og:image" content="/og-image.svg" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="PDF NEXUS — Online PDF Text Editor &amp; Converter"
+    />
+    <meta
+      name="twitter:description"
+      content="Directly edit existing PDF text, fonts, images, and pages in any browser. No software installation required."
+    />
+    <meta name="twitter:image" content="/og-image.svg" />
+
+    <!-- JSON-LD Structured Data for Google Search Rich Results -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "PDF NEXUS",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Windows, macOS, Linux, Android, iOS",
+        "browserRequirements": "Requires JavaScript and HTML5 Canvas",
+        "description": "Professional online PDF editor supporting direct existing PDF text editing, true vector redaction, English and Hindi OCR, image and page management, signatures, and Word/Excel/PowerPoint conversions.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "Direct Existing PDF Text Editing",
+          "True Vector Redaction and Typography Overlay",
+          "Font Identification and Matching",
+          "Searchable OCR in English and Hindi",
+          "PDF to Word, Excel, PowerPoint, and PNG Conversion",
+          "AES-256 Password Protection and Unlocking",
+          "Digital Signatures and Vector Annotations"
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Can I edit existing text in a PDF without installing software?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. PDF NEXUS runs directly in desktop and mobile browsers, letting you select existing PDF text and edit words, font family, size, color, bold, italic, and alignment."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does PDF NEXUS support OCR for scanned PDFs?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. PDF NEXUS detects scanned pages and runs OCR in English and Hindi to create searchable PDFs while preserving original page images."
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>PDF NEXUS — Professional Online PDF Editor &amp; Document Management Platform</h1>
+        <p>
+          Edit existing PDF text, replace words, adjust fonts and colors, redact sensitive content,
+          manage pages, insert signatures, run English &amp; Hindi OCR, and convert PDFs to Word,
+          Excel, PowerPoint, and images directly in your browser.
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

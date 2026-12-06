@@ -128,10 +128,19 @@ class SignatureRequest(BaseModel):
 class PageManagementRequest(BaseModel):
     document_id: str
     operation: Literal["rotate", "delete", "duplicate", "reorder", "insert_blank", "crop"]
-    page_number: int
+    page_number: int = 1
     target_index: Optional[int] = None
+    page_order: Optional[List[int]] = None
     rotation_angle: Optional[int] = 90  # 90, 180, 270
     crop_rect: Optional[List[float]] = None
+
+class FindReplaceRequest(BaseModel):
+    document_id: str
+    find_text: str
+    replace_text: str
+    mode: Literal["direct", "overlay"] = "overlay"
+    page_number: Optional[int] = None  # None = all pages
+    match_case: bool = False
 
 # --- PDF Utilities Schemas ---
 class MergeRequest(BaseModel):
