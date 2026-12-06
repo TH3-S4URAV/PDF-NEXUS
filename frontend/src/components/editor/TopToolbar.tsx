@@ -81,7 +81,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <header className="h-14 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 sm:px-4 flex items-center justify-between select-none z-30 transition-colors overflow-x-auto">
+    <header className="min-h-14 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 sm:px-4 py-1.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-2 select-none z-30 transition-colors">
       <input
         ref={imageInputRef}
         type="file"
@@ -152,7 +152,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       </div>
 
       {/* Center: Editing Tools & Undo/Redo */}
-      <div className="flex items-center space-x-1">
+      <div className="order-3 md:order-2 w-full md:w-auto flex items-center justify-start md:justify-center space-x-1 overflow-x-auto pb-0.5 md:pb-0">
         <button
           onClick={onUndo}
           disabled={!canUndo}
@@ -290,7 +290,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       </div>
 
       {/* Right: Zoom, Inspector Toggle, Theme & Export */}
-      <div className="flex items-center space-x-1.5">
+      <div className="order-2 md:order-3 flex items-center space-x-1.5 flex-shrink-0">
         <div className="hidden sm:flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 border border-slate-200 dark:border-slate-700 text-xs">
           <button
             onClick={() => setZoom((z: number) => Math.max(0.4, Number((z - 0.15).toFixed(2))))}

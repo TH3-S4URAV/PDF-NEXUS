@@ -102,6 +102,14 @@ export const App: React.FC = () => {
         setCanRedo(false);
         setCurrentPage(1);
         setSelectedText(null);
+        // Auto-fit zoom on narrow mobile viewports so the full page fits cleanly
+        if (typeof window !== 'undefined' && window.innerWidth < 640) {
+          const pageW = res.inspection?.pages?.[0]?.width || 612;
+          const fitZoom = Math.max(0.45, Math.min(0.85, Number(((window.innerWidth - 32) / pageW).toFixed(2))));
+          setZoom(fitZoom);
+          setLeftSidebarCollapsed(true);
+          setRightSidebarCollapsed(true);
+        }
         setView('editor');
       }
     } catch (err: any) {
@@ -504,8 +512,24 @@ export const App: React.FC = () => {
             onOpenAI={() => setIsAIOpen(true)}
             onOpenSignatures={() => setIsSignaturesOpen(true)}
             onOpenUtilities={() => setIsUtilitiesOpen(true)}
-            onToggleLeftSidebar={() => setLeftSidebarCollapsed((prev) => !prev)}
-            onToggleRightSidebar={() => setRightSidebarCollapsed((prev) => !prev)}
+            onToggleLeftSidebar={() =>
+              setLeftSidebarCollapsed((prev) => {
+                const next = !prev;
+                if (!next && typeof window !== 'undefined' && window.innerWidth < 768) {
+                  setRightSidebarCollapsed(true);
+                }
+                return next;
+              })
+            }
+            onToggleRightSidebar={() =>
+              setRightSidebarCollapsed((prev) => {
+                const next = !prev;
+                if (!next && typeof window !== 'undefined' && window.innerWidth < 768) {
+                  setLeftSidebarCollapsed(true);
+                }
+                return next;
+              })
+            }
             isDark={isDark}
             onToggleTheme={toggleTheme}
           />
@@ -584,6 +608,9 @@ export const App: React.FC = () => {
                 onSelectText={(el) => {
                   setSelectedText(el);
                   setRightSidebarCollapsed(false);
+                  if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                    setLeftSidebarCollapsed(true);
+                  }
                 }}
                 onAddNewText={handleAddNewText}
                 onAddAnnotation={handleAddAnnotation}

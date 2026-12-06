@@ -73,7 +73,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
     !STANDARD_FONT_KEYWORDS.some((kw) => selectedText.span.font.toLowerCase().includes(kw));
 
   return (
-    <aside className="fixed md:relative inset-y-14 right-0 w-80 border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col select-none transition-colors z-30 shadow-xl md:shadow-none">
+    <aside className="fixed md:relative inset-y-24 md:inset-y-0 right-0 w-80 max-w-[90vw] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col select-none transition-colors z-30 shadow-xl md:shadow-none">
       {/* Header */}
       <div className="h-12 border-b border-slate-200 dark:border-slate-800 px-4 flex items-center justify-between">
         <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center">

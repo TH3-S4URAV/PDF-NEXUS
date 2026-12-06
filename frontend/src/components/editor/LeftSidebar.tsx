@@ -63,7 +63,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   };
 
   return (
-    <aside className="fixed md:relative inset-y-14 left-0 w-64 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col select-none transition-colors z-30 shadow-xl md:shadow-none">
+    <aside className="fixed md:relative inset-y-24 md:inset-y-0 left-0 w-64 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col select-none transition-colors z-30 shadow-xl md:shadow-none">
       {/* Header */}
       <div className="h-12 border-b border-slate-200 dark:border-slate-800 px-3 flex items-center justify-between">
         <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center">
