@@ -1,5 +1,5 @@
 services:
-  # Backend API Service (FastAPI + PyMuPDF + Tesseract)
+  # Backend API Service (FastAPI + PyMuPDF)
   - type: web
     name: pdf-nexus-backend
     runtime: python
@@ -23,8 +23,6 @@ services:
   - type: web
     name: pdf-nexus-frontend
     runtime: static
-    region: oregon
-    plan: free
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
