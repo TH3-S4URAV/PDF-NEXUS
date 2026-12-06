@@ -19,6 +19,8 @@ import {
   CheckCircle2,
   HelpCircle,
   X,
+  Smartphone,
+  Download,
 } from 'lucide-react';
 import { api } from '../../services/api';
 
@@ -41,6 +43,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [engineStatus, setEngineStatus] = useState<'waking' | 'ready'>('waking');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isNativeApp =
+    typeof window !== 'undefined' && Boolean((window as any).Capacitor?.isNativePlatform?.());
 
   React.useEffect(() => {
     let active = true;
@@ -146,7 +150,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </button>
           </nav>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-2 sm:space-x-3">
+            {!isNativeApp && (
+              <a
+                href="/PDF-NEXUS-v1.0.0.apk"
+                download="PDF-NEXUS-v1.0.0.apk"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-nexus-600 hover:bg-nexus-700 text-white text-xs font-bold shadow-sm shadow-nexus-500/20 transition"
+                title="Download PDF NEXUS Android APK (v1.0)"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Android App</span>
+                <Download className="w-3 h-3 sm:hidden" />
+              </a>
+            )}
             <button
               onClick={onToggleTheme}
               className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
@@ -258,6 +274,32 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {uploadError && (
             <div className="mt-4 p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 rounded-xl text-red-600 dark:text-red-400 text-sm flex items-center justify-center">
               {uploadError}
+            </div>
+          )}
+
+          {!isNativeApp && (
+            <div className="mt-5 p-4 rounded-2xl bg-gradient-to-r from-nexus-50 via-white to-indigo-50 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/40 border border-nexus-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center space-x-3 text-center sm:text-left">
+                <div className="w-10 h-10 rounded-xl bg-nexus-600 text-white flex items-center justify-center flex-shrink-0 shadow-md shadow-nexus-500/20">
+                  <Smartphone className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                    PDF NEXUS for Android
+                  </h3>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Install the official Android app (v1.0 • 3.5 MB) for direct mobile PDF editing &amp; downloads
+                  </p>
+                </div>
+              </div>
+              <a
+                href="/PDF-NEXUS-v1.0.0.apk"
+                download="PDF-NEXUS-v1.0.0.apk"
+                className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-nexus-600 hover:bg-nexus-700 text-white text-xs font-bold shadow-md shadow-nexus-500/20 transition flex-shrink-0"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download APK</span>
+              </a>
             </div>
           )}
         </section>
@@ -428,6 +470,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <span>• Online PDF Editor &amp; Document Management Platform</span>
           </div>
           <div className="flex items-center space-x-4">
+            {!isNativeApp && (
+              <a
+                href="/PDF-NEXUS-v1.0.0.apk"
+                download="PDF-NEXUS-v1.0.0.apk"
+                className="hover:text-nexus-500 font-semibold"
+              >
+                Android APK
+              </a>
+            )}
             <button onClick={() => setIsPrivacyOpen(true)} className="hover:text-nexus-500">
               Privacy Policy
             </button>
